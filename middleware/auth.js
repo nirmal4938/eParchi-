@@ -9,8 +9,23 @@ async function authenticate(req, res, next) {
 
   try {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(payload.sub).select("+passwordHash");
-    if (!user || String(user.tenantId) !== payload.tenantId) {
+    const user = await User.findById(payload.sub);
+    if (!user) {
+      return res.status(401).json({ error: "Your session is no longer valid. Please sign in again." });
+    }
+    if (payload.tokenVersion !== user.tokenVersion) {
+      return res.status(401).json({ error: "Your session is no longer valid. Please sign in again." });
+    }
+    if (user.role === "superadmin") {
+      if (payload.role !== "superadmin" || payload.tenantId !== null) {
+        return res.status(401).json({ error: "Your session is no longer valid. Please sign in again." });
+      }
+      req.user = user;
+      req.tenantId = null;
+      return next();
+    }
+    if (payload.role !== user.role || !user.tenantId ||
+      String(user.tenantId) !== payload.tenantId) {
       return res.status(401).json({ error: "Your session is no longer valid. Please sign in again." });
     }
     req.user = user;
@@ -33,4 +48,18 @@ function requireRole(...roles) {
   };
 }
 
-module.exports = { authenticate, requireRole };
+function requireTenantUser(req, res, next) {
+  if (!req.user || req.user.role === "superadmin" || !req.tenantId) {
+    return res.status(403).json({ error: "This action is available only to business users." });
+  }
+  next();
+}
+
+function requireSuperAdmin(req, res, next) {
+  if (!req.user || req.user.role !== "superadmin" || req.tenantId) {
+    return res.status(403).json({ error: "Super Admin access is required." });
+  }
+  next();
+}
+
+module.exports = { authenticate, requireRole, requireTenantUser, requireSuperAdmin };

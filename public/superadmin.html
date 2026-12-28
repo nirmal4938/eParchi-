@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123f3b">
+  <title>eParchi | Super Admin</title>
+  <link rel="stylesheet" href="/superadmin.css">
+  <script src="/superadmin.js" defer></script>
+</head>
+<body>
+  <div class="admin-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/superadmin.html"><span class="brand-mark">e</span><span><strong>eParchi</strong><small>Super Admin</small></span></a>
+      <nav id="adminNav" aria-label="Super Admin navigation">
+        <button class="nav-item active" data-view="overview">Overview</button>
+        <button class="nav-item" data-view="businesses">Businesses</button>
+        <button class="nav-item" data-view="users">Users</button>
+        <button class="nav-item" data-view="parchis">Parchi Analytics</button>
+        <button class="nav-item" data-view="inventory">Inventory Analytics</button>
+        <button class="nav-item" data-view="audit">Audit Logs</button>
+        <button class="nav-item" data-view="settings">Settings</button>
+      </nav>
+    </aside>
+    <main class="admin-main">
+      <header class="topbar">
+        <div><p class="eyebrow">PLATFORM CONTROL CENTER</p><h1 id="pageTitle">Overview</h1></div>
+        <div class="top-actions"><span id="adminName">Super Admin</span><button id="logoutButton" type="button">Log out</button></div>
+      </header>
+      <div id="errorNotice" class="notice error" hidden></div>
+
+      <section class="view" id="view-overview">
+        <div class="filters">
+          <label>Range<select id="analyticsRange"><option value="">All time</option><option value="today">Today</option><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option><option value="90d">Last 90 days</option><option value="year">This year</option></select></label>
+          <label>Start<input id="analyticsStart" type="date"></label>
+          <label>End<input id="analyticsEnd" type="date"></label>
+        </div>
+        <div id="overviewCards" class="card-grid"></div>
+        <div class="chart-grid">
+          <article class="panel"><div class="panel-heading"><h2>Business registration trends</h2></div><div id="businessChart" class="chart"></div></article>
+          <article class="panel"><div class="panel-heading"><h2>Parchi generation trends</h2></div><div id="parchiChart" class="chart"></div></article>
+          <article class="panel"><div class="panel-heading"><h2>Recorded transaction value</h2></div><div id="valueChart" class="chart"></div></article>
+          <article class="panel"><div class="panel-heading"><h2>Business types</h2></div><div id="typeChart" class="chart"></div></article>
+        </div>
+      </section>
+
+      <section class="view" id="view-businesses" hidden>
+        <div class="toolbar"><label class="search"><input id="tenantSearch" type="search" placeholder="Search businesses"></label><select id="tenantType"><option value="">All types</option><option value="shop">Shop</option><option value="clinic">Clinic</option><option value="coaching">Coaching</option></select></div>
+        <div class="panel table-panel"><div class="table-wrap"><table><thead><tr><th>Business</th><th>Type</th><th>Phone</th><th>Users</th><th>Parchis</th><th>Recorded value</th><th>Inventory</th><th>Registered</th></tr></thead><tbody id="tenantTable"></tbody></table></div><div id="tenantPagination" class="pagination"></div></div>
+        <article id="tenantDetail" class="panel detail-panel" hidden></article>
+      </section>
+
+      <section class="view" id="view-users" hidden>
+        <div class="toolbar"><label class="search"><input id="userSearch" type="search" placeholder="Search users"></label><select id="roleFilter"><option value="">All roles</option><option value="owner">Owner</option><option value="staff">Staff</option><option value="superadmin">Super Admin</option></select></div>
+        <div class="panel table-panel"><div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Business</th><th>Registered</th></tr></thead><tbody id="userTable"></tbody></table></div><div id="userPagination" class="pagination"></div></div>
+      </section>
+
+      <section class="view" id="view-parchis" hidden>
+        <div class="toolbar"><label class="search"><input id="parchiSearch" type="search" placeholder="Search Parchi or customer"></label><select id="parchiRange"><option value="30d">Last 30 days</option><option value="7d">Last 7 days</option><option value="today">Today</option><option value="90d">Last 90 days</option><option value="year">This year</option><option value="">All time</option></select></div>
+        <div id="parchiCards" class="card-grid compact"></div>
+        <div class="panel table-panel"><div class="table-wrap"><table><thead><tr><th>Parchi</th><th>Business</th><th>Customer</th><th>Payment</th><th>Value</th><th>Created</th></tr></thead><tbody id="parchiTable"></tbody></table></div><div id="parchiPagination" class="pagination"></div></div>
+      </section>
+
+      <section class="view" id="view-inventory" hidden>
+        <div id="inventoryCards" class="card-grid compact"></div>
+        <div class="chart-grid"><article class="panel"><h2>Category distribution</h2><div id="categoryChart" class="chart"></div></article><article class="panel"><h2>Distribution by business type</h2><div id="inventoryTypeChart" class="chart"></div></article></div>
+        <div class="panel table-panel"><h2>Low-stock items</h2><div class="table-wrap"><table><thead><tr><th>Item</th><th>Category</th><th>Stock</th><th>Unit price</th></tr></thead><tbody id="inventoryTable"></tbody></table></div></div>
+      </section>
+
+      <section class="view" id="view-audit" hidden><article class="panel empty-panel"><h2>Audit logs are not enabled</h2><p>No AuditLog model or persistent audit mechanism is included in this release.</p></article></section>
+      <section class="view" id="view-settings" hidden><article class="panel empty-panel"><h2>Platform settings</h2><p>Subscription plans, usage limits, billing, feature flags, and announcements are not implemented because the current architecture has no supported settings storage.</p></article></section>
+    </main>
+  </div>
+</body>
+</html>

@@ -2,10 +2,18 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
+const nodemailer = require("nodemailer");
 const Tenant = require("../models/Tenant");
 const User = require("../models/User");
 const InventoryItem = require("../models/InventoryItem");
 const { authenticate } = require("../middleware/auth");
+const { forgotPasswordLimiter, resetPasswordLimiter } = require("../middleware/passwordResetRateLimits");
+const {
+  hashOtp,
+  otpMatches,
+  validatePasswordStrength,
+  GENERIC_FORGOT_MESSAGE
+} = require("../utils/passwordReset");
 
 const router = express.Router();
 const DEMO_TENANT_KEY = "eparchi-mobile-shop-v1";
@@ -30,7 +38,12 @@ const cookieOptions = {
 
 function issueSession(user, res) {
   const token = jwt.sign(
-    { sub: String(user._id), tenantId: String(user.tenantId), role: user.role },
+    {
+      sub: String(user._id),
+      tenantId: user.role === "superadmin" ? null : String(user.tenantId),
+      role: user.role,
+      tokenVersion: user.tokenVersion || 0
+    },
     process.env.JWT_SECRET,
     { expiresIn: "7d" }
   );
@@ -38,8 +51,34 @@ function issueSession(user, res) {
   return token;
 }
 
+async function sendPasswordEmail(to, subject, text) {
+  const smtpConfigured = Boolean(process.env.SMTP_HOST && process.env.SMTP_PORT && process.env.SMTP_USER && process.env.SMTP_PASS);
+  if (!smtpConfigured) {
+    console.log(`[eParchi password email fallback] To: ${to}\n${subject}\n${text}`);
+    return;
+  }
+  const transporter = nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port: Number(process.env.SMTP_PORT),
+    secure: Number(process.env.SMTP_PORT) === 465,
+    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+  });
+  await transporter.sendMail({
+    from: process.env.SMTP_FROM || process.env.SMTP_USER,
+    to,
+    subject,
+    text
+  });
+}
+
 function safeUser(user) {
-  return { id: user._id, name: user.name, email: user.email, role: user.role, tenantId: user.tenantId };
+  return {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    tenantId: user.role === "superadmin" ? null : user.tenantId
+  };
 }
 
 function validDemoImage(value) {
@@ -100,10 +139,93 @@ router.post("/login", async (req, res, next) => {
     const user = await User.findOne({ email }).select("+passwordHash");
     const valid = user && await bcrypt.compare(password, user.passwordHash);
     if (!valid) return res.status(401).json({ error: "Email or password is incorrect." });
-    const tenant = await Tenant.findById(user.tenantId);
-    if (!tenant) return res.status(401).json({ error: "This business account is unavailable." });
+    let tenant = null;
+    if (user.role === "superadmin") {
+      if (user.tenantId) return res.status(401).json({ error: "This account is not configured for platform access." });
+    } else {
+      tenant = await Tenant.findById(user.tenantId);
+      if (!tenant) return res.status(401).json({ error: "This business account is unavailable." });
+    }
     const token = issueSession(user, res);
     res.json({ token, user: safeUser(user), tenant });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/forgot-password", forgotPasswordLimiter, async (req, res, next) => {
+  const email = String(req.body.email || "").trim().toLowerCase();
+  try {
+    const user = await User.findOne({ email });
+    if (user) {
+      const otp = crypto.randomInt(100000, 1000000).toString();
+      user.resetPasswordOtpHash = hashOtp(otp);
+      user.resetPasswordOtpExpires = new Date(Date.now() + 15 * 60 * 1000);
+      user.resetPasswordOtpAttempts = 0;
+      await user.save();
+      try {
+        await sendPasswordEmail(
+          user.email,
+          "Your eParchi password reset code",
+          `Your 6-digit eParchi password reset code is ${otp}. It expires in 15 minutes.`
+        );
+      } catch (error) {
+        console.error("Could not send password reset email:", error.message);
+      }
+    }
+    res.json({ message: GENERIC_FORGOT_MESSAGE });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/reset-password", resetPasswordLimiter, async (req, res, next) => {
+  const email = String(req.body.email || "").trim().toLowerCase();
+  const otp = String(req.body.otp || "").trim();
+  const newPassword = req.body.newPassword;
+  const passwordError = validatePasswordStrength(newPassword);
+  if (passwordError) return res.status(400).json({ error: passwordError });
+
+  try {
+    const user = await User.findOne({ email })
+      .select("+resetPasswordOtpHash +resetPasswordOtpExpires +resetPasswordOtpAttempts");
+    if (!user || !user.resetPasswordOtpHash ||
+        !user.resetPasswordOtpExpires || user.resetPasswordOtpExpires.getTime() <= Date.now()) {
+      return res.status(400).json({ error: "The verification code is invalid or has expired." });
+    }
+
+    if (!otpMatches(otp, user.resetPasswordOtpHash)) {
+      user.resetPasswordOtpAttempts = (user.resetPasswordOtpAttempts || 0) + 1;
+      if (user.resetPasswordOtpAttempts >= 5) {
+        user.resetPasswordOtpHash = null;
+        user.resetPasswordOtpExpires = null;
+        user.resetPasswordOtpAttempts = 0;
+      }
+      await user.save();
+      return res.status(400).json({
+        error: user.resetPasswordOtpAttempts === 0
+          ? "Too many incorrect attempts. Request a new verification code."
+          : "The verification code is invalid."
+      });
+    }
+
+    user.passwordHash = await bcrypt.hash(newPassword, 12);
+    user.resetPasswordOtpHash = null;
+    user.resetPasswordOtpExpires = null;
+    user.resetPasswordOtpAttempts = 0;
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
+    await user.save();
+    res.clearCookie("eparchi_session", { ...cookieOptions, maxAge: undefined });
+    try {
+      await sendPasswordEmail(
+        user.email,
+        "Your eParchi password has changed",
+        "Your eParchi password was changed successfully. If you did not make this change, contact support immediately."
+      );
+    } catch (error) {
+      console.error("Could not send password change confirmation:", error.message);
+    }
+    res.json({ message: "Password reset successfully. Please sign in with your new password." });
   } catch (error) {
     next(error);
   }
@@ -199,9 +321,26 @@ router.post("/demo", async (req, res, next) => {
 
 router.get("/me", authenticate, async (req, res, next) => {
   try {
+    if (req.user.role === "superadmin") {
+      return res.status(403).json({ error: "Super Admin accounts cannot access tenant settings." });
+    }
     const tenant = await Tenant.findById(req.tenantId);
     if (!tenant) return res.status(404).json({ error: "Business account not found." });
-    res.json({ user: safeUser(req.user), tenant });
+    const tenantResponse = tenant.toObject();
+    tenantResponse.gst = tenant.gst || {
+      registrationType: "not_configured",
+      gstin: null,
+      legalName: null,
+      tradeName: null,
+      registeredAddress: null,
+      invoiceSeries: null,
+      pricingPreference: null,
+      defaultPlaceOfSupply: null,
+      compositionDeclaration: null,
+      gstinVerificationStatus: "not_verified",
+      gstinVerifiedAt: null
+    };
+    res.json({ user: safeUser(req.user), tenant: tenantResponse });
   } catch (error) {
     next(error);
   }

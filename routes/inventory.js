@@ -1,9 +1,10 @@
 const express = require("express");
 const InventoryItem = require("../models/InventoryItem");
-const { authenticate } = require("../middleware/auth");
+const { authenticate, requireTenantUser } = require("../middleware/auth");
 
 const router = express.Router();
 router.use(authenticate);
+router.use(requireTenantUser);
 
 const editableFields = ["name", "skuOrCode", "category", "stockQty", "unitPrice", "trackStock", "extraMeta"];
 

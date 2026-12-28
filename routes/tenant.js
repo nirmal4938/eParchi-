@@ -2,10 +2,15 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const Tenant = require("../models/Tenant");
 const User = require("../models/User");
-const { authenticate, requireRole } = require("../middleware/auth");
+const { authenticate, requireTenantUser, requireRole } = require("../middleware/auth");
+const {
+  normalizeGstSettings,
+  findUnsupportedTenantUpdateFields
+} = require("../utils/gstValidation");
 
 const router = express.Router();
 router.use(authenticate);
+router.use(requireTenantUser);
 
 function isAllowedBrandAsset(value) {
   if (typeof value !== "string" || value.length > 500000) return false;
@@ -22,34 +27,53 @@ function isAllowedBrandAsset(value) {
 }
 
 async function updateTenantSettings(req, res, next) {
-  const fields = ["businessName", "businessType", "phone", "regNumber", "address", "upiId"];
-  const updates = {};
-  fields.forEach((field) => {
-    if (Object.prototype.hasOwnProperty.call(req.body, field)) updates[field] = req.body[field];
-  });
-  if (updates.businessType && !["shop", "clinic", "coaching"].includes(updates.businessType)) {
-    return res.status(400).json({ error: "Business type must be shop, clinic, or coaching." });
-  }
-  if (req.body.branding !== undefined) {
-    if (!req.body.branding || typeof req.body.branding !== "object" || Array.isArray(req.body.branding)) {
-      return res.status(400).json({ error: "Branding must be an object." });
+  try {
+    const tenant = await Tenant.findById(req.tenantId);
+    if (!tenant) return res.status(404).json({ error: "Business account not found." });
+
+    // Preserve the existing compatibility contract: unsupported top-level
+    // fields are ignored and are never copied into MongoDB updates.
+    findUnsupportedTenantUpdateFields(req.body);
+
+    const fields = ["businessName", "businessType", "phone", "regNumber", "address", "upiId"];
+    const updates = {};
+    fields.forEach((field) => {
+      if (Object.prototype.hasOwnProperty.call(req.body, field)) updates[field] = req.body[field];
+    });
+    if (updates.businessType && !["shop", "clinic", "coaching"].includes(updates.businessType)) {
+      return res.status(400).json({ error: "Business type must be shop, clinic, or coaching." });
     }
-    const allowed = ["logoUrl", "signatureUrl", "stampUrl", "watermarkText", "themeColor"];
-    updates.branding = Object.fromEntries(
-      Object.entries(req.body.branding).filter(([key]) => allowed.includes(key))
-    );
-    for (const key of ["logoUrl", "signatureUrl", "stampUrl"]) {
-      if (updates.branding[key] !== undefined && !isAllowedBrandAsset(updates.branding[key])) {
-        return res.status(400).json({ error: `${key} must be an HTTPS image URL or a PNG, JPEG, or WebP image data URL (maximum 500 KB).` });
+    if (req.body.branding !== undefined) {
+      if (!req.body.branding || typeof req.body.branding !== "object" || Array.isArray(req.body.branding)) {
+        return res.status(400).json({ error: "Branding must be an object." });
+      }
+      const allowed = ["logoUrl", "signatureUrl", "stampUrl", "watermarkText", "themeColor"];
+      updates.branding = Object.fromEntries(
+        Object.entries(req.body.branding).filter(([key]) => allowed.includes(key))
+      );
+      for (const key of ["logoUrl", "signatureUrl", "stampUrl"]) {
+        if (updates.branding[key] !== undefined && !isAllowedBrandAsset(updates.branding[key])) {
+          return res.status(400).json({ error: `${key} must be an HTTPS image URL or a PNG, JPEG, or WebP image data URL (maximum 500 KB).` });
+        }
       }
     }
-  }
-  try {
-    const tenant = await Tenant.findByIdAndUpdate(req.tenantId, { $set: updates }, {
+
+    if (Object.prototype.hasOwnProperty.call(req.body, "gst")) {
+      try {
+        updates.gst = normalizeGstSettings(
+          tenant.gst ? tenant.gst.toObject ? tenant.gst.toObject() : tenant.gst : null,
+          req.body.gst
+        );
+      } catch (error) {
+        return res.status(400).json({ error: error.message });
+      }
+    }
+
+    const updatedTenant = await Tenant.findByIdAndUpdate(req.tenantId, { $set: updates }, {
       new: true,
       runValidators: true
     });
-    res.json({ tenant });
+    res.json({ tenant: updatedTenant });
   } catch (error) {
     if (error.name === "ValidationError") return res.status(400).json({ error: error.message });
     next(error);

@@ -12,13 +12,14 @@ const inventoryRoutes = require("./routes/inventory");
 const parchiRoutes = require("./routes/parchis");
 const dashboardRoutes = require("./routes/dashboard");
 const whatsappRoutes = require("./routes/whatsapp");
+const superAdminRoutes = require("./routes/superadmin");
 
 const cors = require("cors");
 const app = express();
 const port = Number(process.env.PORT) || 3000;
 
 // CORS configuration for eParchi web development
-const allowedOrigins = (process.env.CORS_ORIGINS || "http://localhost:8081")
+const allowedOrigins = (process.env.CORS_ORIGINS || "http://localhost:3000")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
@@ -109,6 +110,7 @@ app.use("/api/inventory", inventoryRoutes);
 app.use("/api/parchis", parchiRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/whatsapp", whatsappRoutes);
+app.use("/api/superadmin", superAdminRoutes);
 app.use("/api", (req, res) =>
   res.status(404).json({ error: "API endpoint not found." }),
 );

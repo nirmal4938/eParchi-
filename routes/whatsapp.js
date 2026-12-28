@@ -2,7 +2,7 @@ const express = require("express");
 const crypto = require("crypto");
 const Parchi = require("../models/Parchi");
 const Tenant = require("../models/Tenant");
-const { authenticate } = require("../middleware/auth");
+const { authenticate, requireTenantUser } = require("../middleware/auth");
 const {
   default: generateInvoiceBuffer,
 } = require("../utils/generateInvoicePdf");
@@ -165,7 +165,7 @@ function normalizeIndianPhone(rawPhone) {
   return digits.length === 10 ? digits : null;
 }
 
-router.post("/send", authenticate, async (req, res, next) => {
+router.post("/send", authenticate, requireTenantUser, async (req, res, next) => {
   const { parchiId, phone, useTemplate } = req.body;
 
   // 1. Validate Request Input
@@ -399,7 +399,7 @@ router.post("/send", authenticate, async (req, res, next) => {
 });
 
 // GET /preview/:parchiId - Preview invoice PDF directly in browser
-router.get("/preview/:parchiId", authenticate, async (req, res, next) => {
+router.get("/preview/:parchiId", authenticate, requireTenantUser, async (req, res, next) => {
   try {
     const parchi = await Parchi.findOne({
       _id: req.params.parchiId,

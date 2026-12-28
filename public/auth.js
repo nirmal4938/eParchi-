@@ -4,11 +4,18 @@
   const loginForm = document.getElementById("loginForm");
   const demoActions = document.getElementById("demoActions");
   const registerForm = document.getElementById("registerForm");
+  const forgotForm = document.getElementById("forgotForm");
+  const resetForm = document.getElementById("resetForm");
+  const forgotPasswordButton = document.getElementById("forgotPasswordButton");
+  const resendOtpButton = document.getElementById("resendOtpButton");
   const loginTab = document.getElementById("loginTab");
   const registerTab = document.getElementById("registerTab");
   const message = document.getElementById("authMessage");
   const title = document.getElementById("formTitle");
   const description = document.getElementById("formDescription");
+  const switcher = document.querySelector(".switcher");
+  let resetEmail = "";
+  let resendTimer = null;
 
   document.getElementById("year").textContent = String(new Date().getFullYear());
 
@@ -20,19 +27,151 @@
 
   function setMode(mode) {
     const registering = mode === "register";
-    loginForm.hidden = registering;
-    demoActions.hidden = registering;
+    const forgot = mode === "forgot";
+    const reset = mode === "reset";
+    loginForm.hidden = registering || forgot || reset;
+    demoActions.hidden = registering || forgot || reset;
     registerForm.hidden = !registering;
+    forgotForm.hidden = !forgot;
+    resetForm.hidden = !reset;
+    switcher.hidden = forgot || reset;
     loginTab.classList.toggle("selected", !registering);
     registerTab.classList.toggle("selected", registering);
     loginTab.setAttribute("aria-selected", String(!registering));
     registerTab.setAttribute("aria-selected", String(registering));
-    title.textContent = registering ? "Set up your business" : "Sign in to your business";
+    title.textContent = registering ? "Set up your business" : forgot ? "Forgot your password?" : reset ? "Reset your password" : "Sign in to your business";
     description.textContent = registering
       ? "Create your private workspace in just a few details."
-      : "Pick up right where your business left off.";
+      : forgot ? "We’ll email you a verification code."
+        : reset ? "Verify the code and choose a strong new password."
+          : "Pick up right where your business left off.";
     message.hidden = true;
   }
+
+  function setLoading(form, loading) {
+    form.querySelectorAll('button[type="submit"]').forEach((button) => { button.disabled = loading; });
+  }
+
+  forgotPasswordButton.addEventListener("click", () => setMode("forgot"));
+  document.querySelectorAll("[data-back-login]").forEach((button) => {
+    button.addEventListener("click", () => setMode("login"));
+  });
+
+  forgotForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const email = String(new FormData(forgotForm).get("email") || "").trim().toLowerCase();
+    if (!email) return;
+    setLoading(forgotForm, true);
+    try {
+      const response = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ email })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not request a verification code.");
+      resetEmail = email;
+      document.getElementById("resetEmail").textContent = email;
+      setMode("reset");
+      showMessage(result.message, true);
+      startResendCooldown();
+    } catch (error) {
+      showMessage(error.message || "Unable to request a verification code.");
+    } finally {
+      setLoading(forgotForm, false);
+    }
+  });
+
+  function startResendCooldown() {
+    clearInterval(resendTimer);
+    let seconds = 60;
+    resendOtpButton.disabled = true;
+    resendOtpButton.textContent = `Resend OTP (${seconds}s)`;
+    resendTimer = setInterval(() => {
+      seconds -= 1;
+      if (seconds <= 0) {
+        clearInterval(resendTimer);
+        resendOtpButton.disabled = false;
+        resendOtpButton.textContent = "Resend OTP";
+      } else {
+        resendOtpButton.textContent = `Resend OTP (${seconds}s)`;
+      }
+    }, 1000);
+  }
+
+  resendOtpButton.addEventListener("click", async () => {
+    resendOtpButton.disabled = true;
+    try {
+      const response = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ email: resetEmail })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not resend the code.");
+      showMessage(result.message, true);
+      startResendCooldown();
+    } catch (error) {
+      resendOtpButton.disabled = false;
+      showMessage(error.message || "Could not resend the code.");
+    }
+  });
+
+  resetForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const body = Object.fromEntries(new FormData(resetForm).entries());
+    if (body.newPassword !== body.confirmPassword) {
+      showMessage("New password and confirmation do not match.");
+      return;
+    }
+    setLoading(resetForm, true);
+    try {
+      const response = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ email: resetEmail, otp: body.otp, newPassword: body.newPassword })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not reset the password.");
+      resetForm.reset();
+      setMode("login");
+      showMessage(result.message, true);
+    } catch (error) {
+      showMessage(error.message || "Could not reset the password.");
+    } finally {
+      setLoading(resetForm, false);
+    }
+  });
+
+  document.querySelectorAll("[data-toggle-password]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const input = document.getElementById(button.dataset.togglePassword);
+      const showing = input.type === "text";
+      input.type = showing ? "password" : "text";
+      button.textContent = showing ? "Show" : "Hide";
+    });
+  });
+
+  const passwordInput = document.getElementById("newPassword");
+  passwordInput.addEventListener("input", () => {
+    const value = passwordInput.value;
+    const rules = {
+      length: value.length >= 8,
+      uppercase: /[A-Z]/.test(value),
+      lowercase: /[a-z]/.test(value),
+      numberSpecial: /[\d\W]/.test(value)
+    };
+    document.querySelectorAll("#strengthChecklist [data-rule]").forEach((item) => {
+      item.classList.toggle("met", Boolean(rules[item.dataset.rule]));
+    });
+    const count = Object.values(rules).filter(Boolean).length;
+    const bar = document.getElementById("strengthBar");
+    bar.style.width = `${count * 25}%`;
+    bar.dataset.strength = count < 2 ? "weak" : count < 4 ? "medium" : "strong";
+  });
 
   async function submitForm(form, endpoint) {
     const submit = form.querySelector('button[type="submit"]');
@@ -47,7 +186,7 @@
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not complete the request.");
-      window.location.assign("/workspace.html");
+      window.location.assign(result.user && result.user.role === "superadmin" ? "/superadmin.html" : "/workspace.html");
     } catch (error) {
       showMessage(error.message || "Unable to reach eParchi. Check your connection and try again.");
     } finally {
@@ -142,7 +281,10 @@
 
   fetch("/api/auth/me", { credentials: "same-origin" })
     .then((response) => {
-      if (response.ok) window.location.replace("/workspace.html");
+      if (!response.ok) return;
+      response.json().then((result) => {
+        window.location.replace(result.user && result.user.role === "superadmin" ? "/superadmin.html" : "/workspace.html");
+      });
     })
     .catch(() => showMessage("The server could not be reached. You can try signing in again once it is available."));
 })();

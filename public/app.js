@@ -1219,6 +1219,10 @@
   async function initializeWorkspace() {
     try {
       const { user, tenant } = await apiRequest("/api/auth/me");
+      if (user.role === "superadmin") {
+        window.location.replace("/superadmin.html");
+        return;
+      }
       currentUser = user;
       currentTenant = tenant;
       document.getElementById("workspaceUser").textContent = user.name;

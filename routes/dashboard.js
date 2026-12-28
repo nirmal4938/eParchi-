@@ -1,10 +1,11 @@
 const express = require("express");
 const Parchi = require("../models/Parchi");
 const InventoryItem = require("../models/InventoryItem");
-const { authenticate } = require("../middleware/auth");
+const { authenticate, requireTenantUser } = require("../middleware/auth");
 
 const router = express.Router();
 router.use(authenticate);
+router.use(requireTenantUser);
 
 router.get("/", async (req, res, next) => {
   try {

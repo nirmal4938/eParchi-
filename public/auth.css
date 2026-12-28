@@ -61,6 +61,21 @@ button { cursor: pointer; }
 .demo-button-secondary { color: #4a6267; border-color: #dfe8e8; background: #fff; }
 .demo-button:disabled { cursor: wait; opacity: .65; }
 .submit-button span { font-size: 17px; }
+.forgot-link, .text-button { justify-self: end; padding: 0; border: 0; color: var(--teal); background: transparent; font-size: 10px; font-weight: 700; }
+.text-button { justify-self: center; }
+.flow-copy { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.password-field { display: grid; grid-template-columns: 1fr auto; align-items: center; border: 1px solid #dfe8e8; border-radius: 8px; background: white; }
+.password-field:focus-within { border-color: #58a69e; box-shadow: 0 0 0 3px rgba(15,118,110,.09); }
+.password-field input { border: 0 !important; box-shadow: none !important; }
+.password-toggle { margin-right: 8px; border: 0; color: var(--teal); background: transparent; font-size: 10px; font-weight: 700; }
+.strength-meter { height: 5px; overflow: hidden; border-radius: 99px; background: #e8eeee; }
+.strength-meter div { width: 0; height: 100%; background: #dc2626; transition: width .2s, background .2s; }
+.strength-meter div[data-strength="medium"] { background: #d97706; }
+.strength-meter div[data-strength="strong"] { background: #16a34a; }
+.strength-checklist { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; margin: 0; padding: 0; list-style: none; color: #829195; font-size: 9px; }
+.strength-checklist li::before { content: "○ "; }
+.strength-checklist li.met { color: #28745c; }
+.strength-checklist li.met::before { content: "✓ "; }
 .privacy { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 18px 0 0; color: #95a2a5; font-size: 9px; }
 .privacy span { color: var(--teal); font-size: 14px; }
 .message { margin: -7px 0 16px; padding: 10px 12px; border: 1px solid #f1d0ca; border-radius: 7px; color: #984b41; background: #fff3f1; font-size: 11px; line-height: 1.5; }

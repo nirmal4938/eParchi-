@@ -44,7 +44,36 @@
         <form id="loginForm" class="auth-form">
           <label>Email address<input name="email" type="email" autocomplete="email" placeholder="you@yourbusiness.com" required></label>
           <label>Password<input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required></label>
+          <button type="button" class="forgot-link" id="forgotPasswordButton">Forgot password?</button>
           <button class="submit-button" type="submit">Sign in <span aria-hidden="true">→</span></button>
+        </form>
+
+        <form id="forgotForm" class="auth-form" hidden>
+          <p class="flow-copy">Enter your account email. We’ll send a 6-digit verification code if an account exists.</p>
+          <label>Email address<input name="email" type="email" autocomplete="email" placeholder="you@yourbusiness.com" required></label>
+          <button class="submit-button" type="submit">Send verification code <span aria-hidden="true">→</span></button>
+          <button type="button" class="text-button" data-back-login>Back to sign in</button>
+        </form>
+
+        <form id="resetForm" class="auth-form" hidden>
+          <p class="flow-copy">Enter the 6-digit code sent to <strong id="resetEmail"></strong>.</p>
+          <label>6-digit verification code<input id="otpInput" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required></label>
+          <button type="button" class="text-button" id="resendOtpButton">Resend OTP</button>
+          <label>New password
+            <span class="password-field"><input id="newPassword" name="newPassword" type="password" autocomplete="new-password" minlength="8" required><button type="button" class="password-toggle" data-toggle-password="newPassword">Show</button></span>
+          </label>
+          <label>Confirm password
+            <span class="password-field"><input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required><button type="button" class="password-toggle" data-toggle-password="confirmPassword">Show</button></span>
+          </label>
+          <div class="strength-meter" aria-live="polite"><div id="strengthBar"></div></div>
+          <ul id="strengthChecklist" class="strength-checklist">
+            <li data-rule="length">8 or more characters</li>
+            <li data-rule="uppercase">Uppercase letter</li>
+            <li data-rule="lowercase">Lowercase letter</li>
+            <li data-rule="numberSpecial">Number or special character</li>
+          </ul>
+          <button class="submit-button" type="submit">Reset password <span aria-hidden="true">→</span></button>
+          <button type="button" class="text-button" data-back-login>Back to sign in</button>
         </form>
 
         <div id="demoActions" class="demo-actions" aria-label="Try the demo workspace">
